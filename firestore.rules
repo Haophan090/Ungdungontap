@@ -1,0 +1,380 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidStudySet(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.sourceLabel is string && data.sourceLabel.size() <= 80 &&
+             data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 200 &&
+             data.questions is list && data.questions.size() <= 200 &&
+             (data.questions.size() == 0 || data.questions[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFlashcardDeck(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.description is string && data.description.size() <= 400 &&
+             data.cards is list && data.cards.size() <= 150 &&
+             (data.cards.size() == 0 || data.cards[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExamResult(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.setTitle is string && data.setTitle.size() >= 1 && data.setTitle.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.mode is string && (data.mode == 'PRACTICE' || data.mode == 'MOCK_EXAM') &&
+             data.score is int && data.score >= 0 && data.score <= 100 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 500 &&
+             data.totalCount is int && data.totalCount >= 1 && data.totalCount <= 500 &&
+             data.correctCount <= data.totalCount &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 14400 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.role is string && (data.role == 'user' || data.role == 'model') &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+             data.hasImage is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPublicUser(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.displayNameLower is string && data.displayNameLower.size() >= 1 && data.displayNameLower.size() <= 80 &&
+             data.friendCode is string && data.friendCode.size() >= 4 && data.friendCode.size() <= 16 &&
+             data.grade is int && data.grade >= 6 && data.grade <= 12 &&
+             data.isOnline is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFriendRequest(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80 &&
+             data.fromCode is string && data.fromCode.size() >= 4 && data.fromCode.size() <= 16 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.toUid != data.fromUid &&
+             data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 80 &&
+             data.toCode is string && data.toCode.size() >= 4 && data.toCode.size() <= 16 &&
+             data.status is string && (data.status == 'PENDING' || data.status == 'ACCEPTED' || data.status == 'DECLINED') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFriendship(data) {
+      return data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids[0] is string &&
+             data.participantUids[1] is string &&
+             data.participantUids[0] != data.participantUids[1] &&
+             data.names is map &&
+             data.codes is map &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data, userId) {
+      return data.toUid is string && data.toUid == userId &&
+             data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80 &&
+             data.type is string && (
+                 data.type == 'FRIEND_REQUEST' ||
+                 data.type == 'FRIEND_ACCEPTED' ||
+                 data.type == 'GAME_INVITE' ||
+                 data.type == 'GAME_INVITE_DECLINED' ||
+                 data.type == 'CHAT_STREAK_REQUEST' ||
+                 data.type == 'CHAT_STREAK_ACCEPTED' ||
+                 data.type == 'CHAT_STREAK_DECLINED' ||
+                 data.type == 'CHAT_STREAK_LIT' ||
+                 data.type == 'STREAK'
+             ) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() <= 400 &&
+             data.refId is string && data.refId.size() <= 128 &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGameRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 20 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
+             data.gameType is string && (data.gameType == 'BADMINTON' || data.gameType == 'CHESS') &&
+             data.teamSize is int && data.teamSize >= 1 && data.teamSize <= 3 &&
+             data.status is string && (data.status == 'WAITING' || data.status == 'PLAYING' || data.status == 'FINISHED') &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 6 &&
+             data.blueTeamUids is list && data.blueTeamUids.size() <= 3 &&
+             data.redTeamUids is list && data.redTeamUids.size() <= 3 &&
+             data.playerNames is map &&
+             data.matchState is map &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/studySets/{setId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(setId);
+      allow create: if isOwner(userId) &&
+                       isValidId(setId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'subject', 'description', 'sourceLabel', 'questionCount', 'questions', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'subject', 'description', 'sourceLabel', 'questionCount', 'questions', 'createdAt', 'updatedAt']) &&
+                       isValidStudySet(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(setId) &&
+                       isValidStudySet(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'description', 'sourceLabel', 'questionCount', 'questions', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(setId);
+    }
+
+    match /users/{userId}/flashcards/{deckId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(deckId);
+      allow create: if isOwner(userId) &&
+                       isValidId(deckId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'subject', 'description', 'cards', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'subject', 'description', 'cards', 'createdAt', 'updatedAt']) &&
+                       isValidFlashcardDeck(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(deckId) &&
+                       isValidFlashcardDeck(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'description', 'cards', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(deckId);
+    }
+
+    match /users/{userId}/examResults/{resultId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(resultId);
+      allow create: if isOwner(userId) &&
+                       isValidId(resultId) &&
+                       incoming().keys().hasAll(['userId', 'setTitle', 'subject', 'mode', 'score', 'correctCount', 'totalCount', 'durationSeconds', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'setTitle', 'subject', 'mode', 'score', 'correctCount', 'totalCount', 'durationSeconds', 'createdAt']) &&
+                       isValidExamResult(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(resultId);
+    }
+
+    match /users/{userId}/chatMessages/{messageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow create: if isOwner(userId) &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll(['userId', 'role', 'text', 'hasImage', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'role', 'text', 'hasImage', 'createdAt']) &&
+                       isValidChatMessage(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+
+    match /users/{userId}/notifications/{notifId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(notifId);
+      allow create: if isSignedIn() &&
+                       isValidId(notifId) &&
+                       incoming().keys().hasAll(['toUid', 'fromUid', 'fromName', 'type', 'title', 'body', 'refId', 'read', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['toUid', 'fromUid', 'fromName', 'type', 'title', 'body', 'refId', 'read', 'createdAt', 'updatedAt']) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().read == false &&
+                       isValidNotification(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(notifId) &&
+                       isValidNotification(incoming(), userId) &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(notifId);
+    }
+
+    // Public non-PII user directory for finding friends by display name or friend code
+    match /publicUsers/{userId} {
+      allow list: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'displayNameLower', 'friendCode', 'grade', 'isOnline', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'displayNameLower', 'friendCode', 'grade', 'isOnline', 'createdAt', 'updatedAt']) &&
+                       isValidPublicUser(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPublicUser(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'displayNameLower', 'friendCode', 'grade', 'isOnline',
+                           'avatarId', 'photoUrl',
+                           'bestFriendName', 'bestStreakCount', 'bestIntimacyPoints', 'friendsCount',
+                           'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Directed friend requests (participant-scoped read/write)
+    match /friendRequests/{requestId} {
+      allow list: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().keys().hasAll(['fromUid', 'fromName', 'fromCode', 'toUid', 'toName', 'toCode', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fromUid', 'fromName', 'fromCode', 'toUid', 'toName', 'toCode', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       isValidFriendRequest(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       existing().toUid == request.auth.uid &&
+                       isValidFriendRequest(incoming()) &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().toUid == existing().toUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (incoming().status == 'ACCEPTED' || incoming().status == 'DECLINED') &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Confirmed bidirectional friendships
+    match /friendships/{pairId} {
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantUids);
+      allow get: if isSignedIn() && isValidId(pairId) && (request.auth.uid in existing().participantUids);
+      allow create: if isSignedIn() &&
+                       isValidId(pairId) &&
+                       incoming().keys().hasAll(['participantUids', 'names', 'codes', 'createdAt']) &&
+                       incoming().keys().hasOnly(['participantUids', 'names', 'codes', 'createdAt']) &&
+                       (request.auth.uid in incoming().participantUids) &&
+                       isValidFriendship(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(pairId) &&
+                       (request.auth.uid in existing().participantUids) &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().names == existing().names &&
+                       incoming().codes == existing().codes &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                           'streakStatus', 'streakRequesterUid', 'streakCount',
+                           'streakDailyMsgCount', 'streakDailyDate', 'lastStreakDate',
+                           'intimacyPoints', 'streakUpdatedAt'
+                       ]) &&
+                       (!('streakStatus' in incoming()) || incoming().streakStatus in ['NONE', 'PENDING', 'ACTIVE']) &&
+                       (!('streakCount' in incoming()) || (incoming().streakCount is int && incoming().streakCount >= 0 && incoming().streakCount <= 99999)) &&
+                       (!('streakDailyMsgCount' in incoming()) || (incoming().streakDailyMsgCount is int && incoming().streakDailyMsgCount >= 0 && incoming().streakDailyMsgCount <= 9999)) &&
+                       (!('intimacyPoints' in incoming()) || (incoming().intimacyPoints is int && incoming().intimacyPoints >= 0 && incoming().intimacyPoints <= 999999));
+      allow delete: if isSignedIn() && isValidId(pairId) && (request.auth.uid in existing().participantUids);
+    }
+
+    // Real-time online game rooms for Badminton & Chess
+    match /gameRooms/{roomId} {
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantUids);
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().keys().hasAll(['roomCode', 'hostUid', 'hostName', 'gameType', 'teamSize', 'status', 'participantUids', 'blueTeamUids', 'redTeamUids', 'playerNames', 'matchState', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['roomCode', 'hostUid', 'hostName', 'gameType', 'teamSize', 'status', 'participantUids', 'blueTeamUids', 'redTeamUids', 'playerNames', 'matchState', 'createdAt', 'updatedAt']) &&
+                       incoming().hostUid == request.auth.uid &&
+                       (request.auth.uid in incoming().participantUids) &&
+                       isValidGameRoom(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidGameRoom(incoming()) &&
+                       ((request.auth.uid in existing().participantUids) ||
+                         (existing().status == 'WAITING' &&
+                          existing().participantUids.size() < existing().teamSize * 2 &&
+                          (request.auth.uid in incoming().participantUids))) &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().gameType == existing().gameType &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'participantUids', 'blueTeamUids', 'redTeamUids', 'playerNames', 'matchState', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostUid == request.auth.uid;
+    }
+
+    // Real-time friend chats: messages, emoji reactions, stickers, and @Gemini AI replies
+    function isChatParticipant(roomId) {
+      return isSignedIn() && (request.auth.uid in roomId.split('_'));
+    }
+
+    match /chats/{roomId}/messages/{messageId} {
+      allow list, get: if isChatParticipant(roomId);
+      allow create: if isChatParticipant(roomId) &&
+                       isValidId(messageId) &&
+                       (incoming().senderId == request.auth.uid || incoming().senderId.matches('^ai_gemini_[a-z_]+$')) &&
+                       incoming().text is string && incoming().text.size() <= 8000 &&
+                       incoming().type is string && incoming().type.size() <= 24;
+      allow update: if isChatParticipant(roomId) && (
+                       incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) ||
+                       (incoming().diff(existing()).affectedKeys().hasOnly(['deletedFor']) &&
+                        incoming().deletedFor is list && incoming().deletedFor.size() <= 4 &&
+                        (request.auth.uid in incoming().deletedFor)) ||
+                       (existing().senderId == request.auth.uid &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['recalled', 'text', 'mediaUrl', 'stickerId', 'stickerPackId', 'gameRoomCode', 'recalledAtMs']) &&
+                        incoming().recalled == true)
+                    );
+      allow delete: if isChatParticipant(roomId) && existing().senderId == request.auth.uid;
+    }
+
+    match /chats/{roomId}/typing/{userId} {
+      allow list, get: if isChatParticipant(roomId);
+      allow create, update, delete: if isOwner(userId) && isChatParticipant(roomId);
+    }
+
+    // Shared keyboard GIF/image binary chunks (immutable, participant-scoped, <= 800KB per chunk)
+    match /chats/{roomId}/media/{chunkId} {
+      allow list, get: if isChatParticipant(roomId);
+      allow create: if isChatParticipant(roomId) &&
+                       isValidId(chunkId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().mediaId is string && incoming().mediaId.size() >= 1 && incoming().mediaId.size() <= 96 &&
+                       incoming().chunkIndex is int && incoming().chunkIndex >= 0 && incoming().chunkIndex < 8 &&
+                       incoming().totalChunks is int && incoming().totalChunks >= 1 && incoming().totalChunks <= 8 &&
+                       incoming().mimeType is string && incoming().mimeType.size() <= 40 &&
+                       incoming().data is bytes && incoming().data.size() > 0 && incoming().data.size() <= 800000;
+      allow update: if false;
+      allow delete: if isChatParticipant(roomId) && existing().senderId == request.auth.uid;
+    }
+  }
+}

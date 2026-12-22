@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "StudySet": {
+      "title": "StudySet",
+      "description": "Custom or AI-scanned quiz set owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Title of the study set." },
+        "subject": { "type": "string", "description": "Academic subject name." },
+        "description": { "type": "string", "description": "Short description or outline summary." },
+        "sourceLabel": { "type": "string", "description": "Origin label such as AI scan or self-created." },
+        "questionCount": { "type": "integer", "description": "Number of questions in the set." },
+        "questions": { "type": "array", "description": "List of structured quiz questions (MCQ, TRUE_FALSE, SHORT_ANSWER)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "title", "subject", "description", "sourceLabel", "questionCount", "questions", "createdAt", "updatedAt"]
+    },
+    "FlashcardDeck": {
+      "title": "FlashcardDeck",
+      "description": "Flashcard deck owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Deck title." },
+        "subject": { "type": "string", "description": "Subject category." },
+        "description": { "type": "string", "description": "Short deck description." },
+        "cards": { "type": "array", "description": "Bounded list of flashcard items (front, back, hint, mastered)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "title", "subject", "description", "cards", "createdAt", "updatedAt"]
+    },
+    "ExamResult": {
+      "title": "ExamResult",
+      "description": "Completed practice or mock exam attempt history record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "setTitle": { "type": "string", "description": "Title of the completed quiz set." },
+        "subject": { "type": "string", "description": "Subject name." },
+        "mode": { "type": "string", "enum": ["PRACTICE", "MOCK_EXAM"], "description": "Attempt mode." },
+        "score": { "type": "integer", "description": "Percentage score from 0 to 100." },
+        "correctCount": { "type": "integer", "description": "Number of correctly answered questions." },
+        "totalCount": { "type": "integer", "description": "Total number of questions attempted." },
+        "durationSeconds": { "type": "integer", "description": "Elapsed time in seconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Completion server timestamp." }
+      },
+      "required": ["userId", "setTitle", "subject", "mode", "score", "correctCount", "totalCount", "durationSeconds", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "AI Tutor conversation message persisted for signed-in users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "role": { "type": "string", "enum": ["user", "model"], "description": "Message speaker role." },
+        "text": { "type": "string", "description": "Message text content." },
+        "hasImage": { "type": "boolean", "description": "Whether the prompt included an attached image." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." }
+      },
+      "required": ["userId", "role", "text", "hasImage", "createdAt"]
+    },
+    "PublicUser": {
+      "title": "PublicUser",
+      "description": "Public non-PII directory record for Google-signed-in students to find friends via display name or friend code.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Public display name." },
+        "displayNameLower": { "type": "string", "description": "Lowercase display name for search." },
+        "friendCode": { "type": "string", "description": "Shareable unique friend code." },
+        "grade": { "type": "integer", "description": "Grade level (6-12)." },
+        "isOnline": { "type": "boolean", "description": "Whether player is active." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "displayNameLower", "friendCode", "grade", "isOnline", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Directed friend request between two Google-signed-in students.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "fromCode": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toName": { "type": "string" },
+        "toCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "fromCode", "toUid", "toName", "toCode", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Confirmed bidirectional friend connection.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array" },
+        "names": { "type": "object" },
+        "codes": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantUids", "names", "codes", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user inbox notification (friend requests, accepted invites, game invites, streak alerts).",
+      "type": "object",
+      "properties": {
+        "toUid": { "type": "string" },
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "type": { "type": "string", "enum": ["FRIEND_REQUEST", "FRIEND_ACCEPTED", "GAME_INVITE", "STREAK"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "refId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toUid", "fromUid", "fromName", "type", "title", "body", "refId", "read", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time multiplayer room for Badminton (1v1, 2v2, 3v3) or Chess (1v1).",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "gameType": { "type": "string", "enum": ["BADMINTON", "CHESS"] },
+        "teamSize": { "type": "integer" },
+        "status": { "type": "string", "enum": ["WAITING", "PLAYING", "FINISHED"] },
+        "participantUids": { "type": "array" },
+        "blueTeamUids": { "type": "array" },
+        "redTeamUids": { "type": "array" },
+        "playerNames": { "type": "object" },
+        "matchState": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "hostUid", "hostName", "gameType", "teamSize", "status", "participantUids", "blueTeamUids", "redTeamUids", "playerNames", "matchState", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/studySets/{setId}": {
+      "schema": { "$ref": "#/entities/StudySet" },
+      "description": "Per-user custom and AI-scanned exam preparation sets."
+    },
+    "/users/{userId}/flashcards/{deckId}": {
+      "schema": { "$ref": "#/entities/FlashcardDeck" },
+      "description": "Per-user flashcard decks for spaced recall practice."
+    },
+    "/users/{userId}/examResults/{resultId}": {
+      "schema": { "$ref": "#/entities/ExamResult" },
+      "description": "Per-user history of completed practice and mock exams."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Per-user AI Tutor Q&A history."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Per-user notification inbox for friend requests, game invites, and streaks."
+    },
+    "/publicUsers/{userId}": {
+      "schema": { "$ref": "#/entities/PublicUser" },
+      "description": "Public server directory of Google-signed-in players without PII."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request documents scoped to sender and recipient."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Confirmed friendships readable only by the two participants."
+    },
+    "/gameRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Multiplayer match rooms for online Badminton and Chess."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Ôn Tập",
+  "description": "Ứng dụng ôn thi thông minh tích hợp AI giải đáp bằng giọng nói và hình ảnh, chụp đề cương tạo đề, trộn câu hỏi, flashcard, ngân hàng đề tham khảo và tra cứu Google.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
