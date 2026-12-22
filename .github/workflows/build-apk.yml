@@ -8,6 +8,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      GRADLE_OPTS: "-Xmx4g -Dfile.encoding=UTF-8"
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,12 +56,25 @@ jobs:
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+          touch .env
 
+          set +e
           if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+            ./gradlew assembleDebug --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" 2>&1 | tee gradle_build.log
+            STATUS=${PIPESTATUS[0]}
           else
-            gradle assembleDebug --no-daemon --max-workers=2 --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
+            gradle assembleDebug --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" 2>&1 | tee gradle_build.log
+            STATUS=${PIPESTATUS[0]}
+          fi
+          set -e
+
+          if [ "$STATUS" -ne 0 ]; then
+            echo "=== EXACT ERROR SUMMARY ==="
+            grep -nE "^(e: |FAILURE:|\\* What went wrong:|Caused by:|Execution failed)" gradle_build.log | tail -n 30 || true
+            echo "=== LAST 40 LINES ==="
+            tail -n 40 gradle_build.log
+            exit "$STATUS"
           fi
 
       - name: Upload APK artifact
