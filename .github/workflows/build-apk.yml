@@ -18,26 +18,27 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Accept Android SDK licenses
         shell: bash
         run: |
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          echo "Using Android SDK at: $SDK_DIR"
-          if [ -n "$SDK_DIR" ]; then
-            if [ -w "$SDK_DIR" ]; then
-              mkdir -p "$SDK_DIR/licenses"
-              printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$SDK_DIR/licenses/android-sdk-license"
-              printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_DIR/licenses/android-sdk-preview-license"
-            else
-              sudo mkdir -p "$SDK_DIR/licenses"
-              printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" | sudo tee "$SDK_DIR/licenses/android-sdk-license" > /dev/null
-              printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" | sudo tee "$SDK_DIR/licenses/android-sdk-preview-license" > /dev/null
-            fi
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using preinstalled Android SDK at: $SDK_DIR"
+          write_licenses() {
+            mkdir -p "$1/licenses"
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "$1/licenses/android-sdk-license"
+            printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$1/licenses/android-sdk-preview-license"
+            printf "\n33b6a2b64607f11b759f320ef9dff4ae5c47d97a\n" > "$1/licenses/google-gdk-license"
+            printf "\n859f317696f67ef3d7f30a50a5560e7834b43903\n" > "$1/licenses/android-sdk-arm-dbt-license"
+          }
+          if [ -w "$SDK_DIR" ]; then
+            write_licenses "$SDK_DIR"
+          else
+            sudo bash -c "$(declare -f write_licenses); write_licenses '$SDK_DIR'"
           fi
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          SDKMGR="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMGR" ]; then
+            (yes | "$SDKMGR" --licenses > /dev/null 2>&1) || (yes | sudo "$SDKMGR" --licenses > /dev/null 2>&1) || true
+          fi
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
