@@ -31,14 +31,14 @@ private const val TAG = "AiTutorRepo"
 private const val PRIMARY_MODEL = "gemini-4-hydrogen"
 private const val FLASH_MODEL = "gemini-3.8-flash"
 private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 6_500L
-private const val FALLBACK_TIMEOUT_MS = 14_000L
-private const val FIRST_CHUNK_TEXT_TIMEOUT_MS = 5_000L
-private const val FIRST_CHUNK_IMAGE_TIMEOUT_MS = 7_500L
-private const val STREAM_TOTAL_TIMEOUT_MS = 28_000L
-private const val FAST_BATCH_PRIMARY_TIMEOUT_MS = 8_000L
-private const val FAST_BATCH_FALLBACK_TIMEOUT_MS = 12_000L
-private const val FAST_BATCH_UNARY_TIMEOUT_MS = 10_000L
+private const val PRIMARY_TIMEOUT_MS = 20_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val FIRST_CHUNK_TEXT_TIMEOUT_MS = 14_000L
+private const val FIRST_CHUNK_IMAGE_TIMEOUT_MS = 18_000L
+private const val STREAM_TOTAL_TIMEOUT_MS = 35_000L
+private const val FAST_BATCH_PRIMARY_TIMEOUT_MS = 18_000L
+private const val FAST_BATCH_FALLBACK_TIMEOUT_MS = 26_000L
+private const val FAST_BATCH_UNARY_TIMEOUT_MS = 16_000L
 
 enum class AiModelOption(
     val id: String,
@@ -462,11 +462,12 @@ class AiTutorRepository {
         return withTimeout(fallbackTimeoutMs) { block(fallback) }
     }
 
-    private class FirstTokenTimeoutException(ms: Long) : Exception("First token timeout after ${ms}ms")
+    private class FirstTokenTimeoutException(ms: Long) :
+        Exception("AI phản hồi chậm quá ${ms / 1000} giây.")
 
     private suspend fun streamWithFirstTokenTimeout(
         flow: kotlinx.coroutines.flow.Flow<com.google.firebase.ai.type.GenerateContentResponse>,
-        firstChunkTimeoutMs: Long,
+        firstChunkTimeoutMs: Long?,
         totalTimeoutMs: Long,
         onChunk: (String) -> Unit
     ): String = kotlinx.coroutines.coroutineScope {
@@ -486,17 +487,19 @@ class AiTutorRepository {
                         }
                     }
                 }
-                val ttftJob = launch {
-                    kotlinx.coroutines.delay(firstChunkTimeoutMs)
-                    if (!receivedFirst.get()) {
-                        firstTokenTimedOut.set(true)
-                        collectorJob.cancel(CancellationException("First token timeout after ${firstChunkTimeoutMs}ms"))
+                val ttftJob = firstChunkTimeoutMs?.let { cutoffMs ->
+                    launch {
+                        kotlinx.coroutines.delay(cutoffMs)
+                        if (!receivedFirst.get()) {
+                            firstTokenTimedOut.set(true)
+                            collectorJob.cancel(CancellationException("First token timeout after ${cutoffMs}ms"))
+                        }
                     }
                 }
                 try {
                     collectorJob.join()
                 } finally {
-                    ttftJob.cancel()
+                    ttftJob?.cancel()
                 }
             }
         } catch (e: TimeoutCancellationException) {
@@ -505,7 +508,7 @@ class AiTutorRepository {
             }
             throw e
         }
-        if (firstTokenTimedOut.get() && !receivedFirst.get()) {
+        if (firstChunkTimeoutMs != null && firstTokenTimedOut.get() && !receivedFirst.get()) {
             throw FirstTokenTimeoutException(firstChunkTimeoutMs)
         }
         buffer.toString()
@@ -515,7 +518,6 @@ class AiTutorRepository {
         primary: GenerativeModel,
         fallback: GenerativeModel,
         firstChunkTimeoutMs: Long,
-        fallbackFirstChunkTimeoutMs: Long = 8_000L,
         totalTimeoutMs: Long = STREAM_TOTAL_TIMEOUT_MS,
         onChunk: (String) -> Unit,
         streamFactory: (GenerativeModel) -> kotlinx.coroutines.flow.Flow<com.google.firebase.ai.type.GenerateContentResponse>
@@ -549,7 +551,7 @@ class AiTutorRepository {
         }
         return streamWithFirstTokenTimeout(
             flow = streamFactory(fallback),
-            firstChunkTimeoutMs = fallbackFirstChunkTimeoutMs,
+            firstChunkTimeoutMs = null,
             totalTimeoutMs = totalTimeoutMs,
             onChunk = onChunk
         )
@@ -579,7 +581,7 @@ class AiTutorRepository {
         val chosen = if (compactMode) fastTutorModel else tutorModelFor(modelOption)
         val fallback = if (compactMode) fastTutorModel else fallbackTutorModel
         val firstChunkWait = when {
-            compactMode -> 5_000L
+            compactMode -> 12_000L
             resizedImage != null -> FIRST_CHUNK_IMAGE_TIMEOUT_MS
             else -> FIRST_CHUNK_TEXT_TIMEOUT_MS
         }
@@ -588,8 +590,7 @@ class AiTutorRepository {
             primary = chosen,
             fallback = fallback,
             firstChunkTimeoutMs = firstChunkWait,
-            fallbackFirstChunkTimeoutMs = 9_000L,
-            totalTimeoutMs = if (compactMode) 14_000L else STREAM_TOTAL_TIMEOUT_MS,
+            totalTimeoutMs = if (compactMode) 22_000L else STREAM_TOTAL_TIMEOUT_MS,
             onChunk = onChunk
         ) { model ->
             val chat = model.startChat(history = sdkHistory)
@@ -626,8 +627,8 @@ class AiTutorRepository {
         val jsonString = runWithFallback(
             primary = fallbackOutlineModel,
             fallback = primaryOutlineModel,
-            primaryTimeoutMs = 9_500L,
-            fallbackTimeoutMs = 15_000L
+            primaryTimeoutMs = 20_000L,
+            fallbackTimeoutMs = 35_000L
         ) { model ->
             val buffer = StringBuilder()
             model.generateContentStream(input).collect { chunk ->
@@ -743,9 +744,8 @@ class AiTutorRepository {
         val jsonString = runStreamWithFastFailover(
             primary = primaryOutlineAuditModel,
             fallback = fallbackOutlineAuditModel,
-            firstChunkTimeoutMs = 9_000L,
-            fallbackFirstChunkTimeoutMs = 10_000L,
-            totalTimeoutMs = 30_000L,
+            firstChunkTimeoutMs = 20_000L,
+            totalTimeoutMs = 38_000L,
             onChunk = { }
         ) { model ->
             model.generateContentStream(input)
@@ -897,9 +897,8 @@ class AiTutorRepository {
         return runStreamWithFastFailover(
             primary = primaryOutlineQaModel,
             fallback = fallbackOutlineQaModel,
-            firstChunkTimeoutMs = 5_500L,
-            fallbackFirstChunkTimeoutMs = 8_000L,
-            totalTimeoutMs = 24_000L,
+            firstChunkTimeoutMs = 15_000L,
+            totalTimeoutMs = 32_000L,
             onChunk = onChunk
         ) { model ->
             val chat = model.startChat(history = sdkHistory)

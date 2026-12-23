@@ -108,12 +108,14 @@ import com.example.util.NetworkMonitor
 import com.example.util.StreakReminderScheduler
 import com.example.util.TapSoundManager
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import androidx.activity.compose.BackHandler
 import com.example.ui.components.ChatBubbleIcon
 import com.example.ui.components.DraggableFloatingMenuButton
 import com.example.ui.components.UnifiedMenuOverlay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private data class NavTab(
@@ -180,11 +182,19 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun OnThiAiRoot(prefsAndStats: AppPreferencesAndStats) {
-    val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val rootContext = LocalContext.current
+    val auth = remember(rootContext) {
+        try {
+            if (FirebaseApp.getApps(rootContext).isNotEmpty()) Firebase.auth else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val currentUser by remember(auth) {
+        auth?.authStateFlow() ?: flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     var guestModeEnabled by remember { mutableStateOf(false) }
 
-    val rootContext = LocalContext.current
     val rootScope = rememberCoroutineScope()
     val offlineRepository = remember(rootContext) { OfflineLessonsRepository(rootContext.applicationContext) }
     val isOnline by remember(rootContext) {
@@ -295,10 +305,12 @@ private fun OnThiAiRoot(prefsAndStats: AppPreferencesAndStats) {
                 factory = viewModelFactory {
                     initializer {
                         val app = checkNotNull(this[APPLICATION_KEY])
-                        val repo = if (!isGuest) {
-                            val databaseId = app.getString(R.string.firestore_database_id)
-                            val db = FirebaseFirestore.getInstance(databaseId)
-                            StudyRepository(db, auth)
+                        val repo = if (!isGuest && auth != null) {
+                            runCatching {
+                                val databaseId = app.getString(R.string.firestore_database_id)
+                                val db = FirebaseFirestore.getInstance(databaseId)
+                                StudyRepository(db, auth)
+                            }.getOrNull()
                         } else {
                             null
                         }
@@ -318,10 +330,12 @@ private fun OnThiAiRoot(prefsAndStats: AppPreferencesAndStats) {
                 }
             )
 
-            val socialRepository = remember(sessionKey, isGuest) {
-                if (!isGuest) {
-                    val databaseId = rootContext.applicationContext.getString(R.string.firestore_database_id)
-                    SocialRepository(FirebaseFirestore.getInstance(databaseId), auth)
+            val socialRepository = remember(sessionKey, isGuest, auth) {
+                if (!isGuest && auth != null) {
+                    runCatching {
+                        val databaseId = rootContext.applicationContext.getString(R.string.firestore_database_id)
+                        SocialRepository(FirebaseFirestore.getInstance(databaseId), auth)
+                    }.getOrNull()
                 } else {
                     null
                 }

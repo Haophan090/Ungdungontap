@@ -609,12 +609,20 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val raw = e.localizedMessage.orEmpty().lowercase()
+                val friendlyErr = when {
+                    "firebaseapp" in raw || "not initialized" in raw ->
+                        "Bản APK này chưa có cấu hình Firebase để gọi AI."
+                    "timeout" in raw || "timed out" in raw ->
+                        "AI phản hồi quá thời gian chờ, bạn hãy nhắn hỏi lại nhé."
+                    else -> e.localizedMessage ?: "Vui lòng thử lại sau."
+                }
                 val errMsg = DirectMessageItem(
                     id = "ai_err_${System.currentTimeMillis()}",
                     senderId = "ai_gemini_${modelOption.name.lowercase()}",
                     senderName = modelOption.displayName,
                     receiverId = friend.friendUid,
-                    text = "⚠️ Không gọi được ${modelOption.displayName}: ${e.localizedMessage ?: "Vui lòng thử lại sau."}",
+                    text = "⚠️ Không gọi được ${modelOption.displayName}: $friendlyErr",
                     type = "AI_REPLY",
                     aiModelLabel = modelOption.displayName,
                     timestampMillis = System.currentTimeMillis()

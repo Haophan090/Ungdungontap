@@ -1332,6 +1332,10 @@ class StudyViewModel(
                 Log.e(TAG, "AI Tutor failed", e)
                 val raw = e.localizedMessage.orEmpty().lowercase()
                 _aiError.value = when {
+                    "firebaseapp" in raw || "not initialized" in raw ->
+                        "Bản APK này chưa có tệp cấu hình Firebase (google-services.json) để gọi AI."
+                    "timeout" in raw || "timed out" in raw || "quá " in raw ->
+                        "Máy chủ AI đang phản hồi chậm. Bạn hãy gửi lại hoặc kiểm tra mạng nhé."
                     "unexpected" in raw || "500" in raw || "502" in raw || "503" in raw ->
                         "Máy chủ AI đang bận nhẹ, bạn nhấn gửi lại hoặc chuyển sang Flash Lite nhé!"
                     "quota" in raw || "429" in raw || "exhausted" in raw ->
@@ -1396,7 +1400,16 @@ class StudyViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Outline scan failed", e)
-                _scanState.value = UiState.Error(e.localizedMessage ?: "Không thể kiểm tra đề cương lúc này.")
+                val raw = e.localizedMessage.orEmpty().lowercase()
+                _scanState.value = UiState.Error(
+                    when {
+                        "firebaseapp" in raw || "not initialized" in raw ->
+                            "Bản APK này chưa có cấu hình Firebase để quét đề cương bằng AI."
+                        "timeout" in raw || "timed out" in raw ->
+                            "AI Hydrogen phân tích đề cương quá thời gian. Hãy thử lại hoặc chụp ít ảnh hơn nhé."
+                        else -> e.localizedMessage ?: "Không thể kiểm tra đề cương lúc này."
+                    }
+                )
             }
         }
     }
@@ -1437,7 +1450,11 @@ class StudyViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Outline Q&A failed", e)
-                _outlineQaError.value = e.localizedMessage ?: "Không thể kết nối AI Hydrogen lúc này."
+                val raw = e.localizedMessage.orEmpty().lowercase()
+                _outlineQaError.value = when {
+                    "timeout" in raw || "timed out" in raw -> "Kết nối quá thời gian. Vui lòng hỏi lại nhé."
+                    else -> e.localizedMessage ?: "Không thể kết nối AI Hydrogen lúc này."
+                }
             } finally {
                 _outlineQaStreaming.value = null
                 _isOutlineQaReplying.value = false
